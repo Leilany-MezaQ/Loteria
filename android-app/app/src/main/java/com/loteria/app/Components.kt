@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -78,19 +79,36 @@ fun placeSpoken(p: Int): String = when (p) { 1 -> "primer"; 2 -> "segundo"; 3 ->
 
 // ------------------------------------------------------------------ AVATAR
 
+/** Fotos de perfil por id de jugador (las provee App desde el estado). */
+val LocalPhotos = staticCompositionLocalOf<Map<Int, ImageBitmap>> { emptyMap() }
+
 @Composable
-fun Avatar(index: Int, size: Dp, modifier: Modifier = Modifier, ring: Color = Color.White, ringWidth: Dp = 3.dp) {
-    Image(
-        painter = painterResource(Cards.avatar(index)),
-        contentDescription = Cards.avatarNames.getOrElse(index) { "" },
-        contentScale = ContentScale.Crop,
-        modifier = modifier
-            .size(size)
-            .shadow(6.dp, CircleShape)
-            .clip(CircleShape)
-            .background(C.Cream)
-            .border(ringWidth, ring, CircleShape),
-    )
+fun Avatar(
+    index: Int,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    ring: Color = Color.White,
+    ringWidth: Dp = 3.dp,
+    photo: ImageBitmap? = null,
+) {
+    val m = modifier
+        .size(size)
+        .shadow(6.dp, CircleShape)
+        .clip(CircleShape)
+        .background(C.Cream)
+        .border(ringWidth, ring, CircleShape)
+    if (photo != null) {
+        Image(bitmap = photo, contentDescription = "Foto", contentScale = ContentScale.Crop, modifier = m)
+    } else {
+        Image(painter = painterResource(Cards.avatar(index)), contentDescription = "Avatar", contentScale = ContentScale.Crop, modifier = m)
+    }
+}
+
+/** Avatar de un jugador: usa su foto si subio una. */
+@Composable
+fun Avatar(p: Player, size: Dp, modifier: Modifier = Modifier, ring: Color = Color.White, ringWidth: Dp = 3.dp) {
+    val photo = if (p.photo) LocalPhotos.current[p.id] else null
+    Avatar(p.avatar, size, modifier, ring, ringWidth, photo)
 }
 
 /** Medalla redonda con el numero de lugar. */

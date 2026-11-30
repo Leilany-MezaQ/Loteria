@@ -70,26 +70,29 @@ fun App(vm: GameViewModel) {
         Phase.LOBBY -> 1
         Phase.PLAYING, Phase.FINISHED -> 2
     }
-    Crossfade(targetState = screen, animationSpec = tween(450), label = "screens") { s ->
-        when (s) {
-            0 -> ConnectScreen(state) { ip, name, avatar -> vm.connect(ip, name, avatar) }
-            1 -> LobbyScreen(
-                state,
-                onStart = vm::startGame,
-                onLeave = vm::leave,
-                onToggleMusic = vm::toggleMusic,
-                onAvatar = vm::setAvatar,
-                onName = vm::setName,
-            )
-            else -> GameScreen(
-                state,
-                onTap = vm::tapCard,
-                onLoteria = vm::shoutLoteria,
-                onLeave = vm::leave,
-                onToggleMusic = vm::toggleMusic,
-                onToggleVoice = vm::toggleVoice,
-                onBackToLobby = vm::backToLobby,
-            )
+    CompositionLocalProvider(LocalPhotos provides state.photos) {
+        Crossfade(targetState = screen, animationSpec = tween(450), label = "screens") { s ->
+            when (s) {
+                0 -> ConnectScreen(state) { ip, name, avatar, photo -> vm.connect(ip, name, avatar, photo) }
+                1 -> LobbyScreen(
+                    state,
+                    onStart = vm::startGame,
+                    onLeave = vm::leave,
+                    onToggleMusic = vm::toggleMusic,
+                    onAvatar = vm::setAvatar,
+                    onName = vm::setName,
+                    onPhoto = vm::setPhoto,
+                )
+                else -> GameScreen(
+                    state,
+                    onTap = vm::tapCard,
+                    onLoteria = vm::shoutLoteria,
+                    onLeave = vm::leave,
+                    onToggleMusic = vm::toggleMusic,
+                    onToggleVoice = vm::toggleVoice,
+                    onBackToLobby = vm::backToLobby,
+                )
+            }
         }
     }
 }

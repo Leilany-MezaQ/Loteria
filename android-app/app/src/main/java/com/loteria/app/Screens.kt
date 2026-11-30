@@ -1,6 +1,9 @@
 package com.loteria.app
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
@@ -23,7 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
@@ -60,8 +66,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.times
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
@@ -71,7 +79,7 @@ private const val PREFS = "loteria"
 // ================================================================== CONEXION
 
 @Composable
-fun ConnectScreen(state: UiState, onConnect: (ip: String, name: String, avatar: Int) -> Unit) {
+fun ConnectScreen(state: UiState, onConnect: (ip: String, name: String, avatar: Int, photo: String?) -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var name by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
@@ -126,7 +134,7 @@ fun ConnectScreen(state: UiState, onConnect: (ip: String, name: String, avatar: 
                 var avatar = prefs.getInt("avatar", -1)
                 if (avatar !in 0..11) avatar = Random.nextInt(12)
                 prefs.edit().putString("name", name).putString("ip", ip).putInt("avatar", avatar).apply()
-                onConnect(ip, name, avatar)
+                onConnect(ip, name, avatar, prefs.getString("photo", null))
             }
             Spacer(Modifier.height(30.dp))
             if (state.connecting) CircularProgressIndicator(color = Color.White, strokeWidth = 4.dp)
@@ -185,6 +193,7 @@ fun LobbyScreen(
     onToggleMusic: () -> Unit,
     onAvatar: (Int) -> Unit,
     onName: (String) -> Unit,
+    onPhoto: (String) -> Unit,
 ) {
     val canStart = state.isHost && state.players.size >= state.minPlayers
     Box(Modifier.fillMaxSize()) {
@@ -205,7 +214,7 @@ fun LobbyScreen(
             Pill("${state.players.size} / ${state.maxPlayers} jugadores  ·  minimo ${state.minPlayers}", Icons.Filled.Person)
             Spacer(Modifier.height(10.dp))
 
-            ProfileCard(state, onAvatar, onName)
+            ProfileCard(state, onAvatar, onName, onPhoto)
             Spacer(Modifier.height(10.dp))
 
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -239,17 +248,37 @@ fun LobbyScreen(
 
 /** Tarjeta para cambiar nombre y avatar dentro del lobby. */
 @Composable
-private fun ProfileCard(state: UiState, onAvatar: (Int) -> Unit, onName: (String) -> Unit) {
+private fun ProfileCard(state: UiState, onAvatar: (Int) -> Unit, onName: (String) -> Unit, onPhoto: (String) -> Unit) {
     val ctx = LocalContext.current
     val audio = LocalAudio.current
     val prefs = remember { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val me = state.me
     var name by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
     val myAvatar = me?.avatar ?: prefs.getInt("avatar", 0)
+    val myPhoto = if (me?.photo == true) state.photos[state.myId] else null
     val taken = remember(state.players, state.myId) { state.players.filter { it.id != state.myId }.map { it.avatar }.toSet() }
+    val scope = rememberCoroutineScope()
+    var loadingPhoto by remember { mutableStateOf(false) }
+
+    // Selector de fotos del sistema (no pide permisos de almacenamiento).
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        loadingPhoto = true
+        scope.launch {
+            val data = withContext(Dispatchers.Default) { PhotoAvatar.fromUri(ctx, uri) }
+            loadingPhoto = false
+            if (data != null) {
+                prefs.edit().putString("photo", data).apply()
+                audio?.play(Sfx.COIN, 0.6f)
+                onPhoto(data)
+            } else {
+                audio?.play(Sfx.WRONG, 0.6f)
+            }
+        }
+    }
 
     val bounce = remember { Animatable(1f) }
-    LaunchedEffect(myAvatar) {
+    LaunchedEffect(myAvatar, myPhoto) {
         bounce.snapTo(0.6f)
         bounce.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
     }
@@ -265,10 +294,13 @@ private fun ProfileCard(state: UiState, onAvatar: (Int) -> Unit, onName: (String
             .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(
-                myAvatar, 62.dp, ring = C.Pink, ringWidth = 4.dp,
-                modifier = Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value; rotationY = (1f - bounce.value) * 180f },
-            )
+            Box(contentAlignment = Alignment.BottomEnd) {
+                Avatar(
+                    myAvatar, 62.dp, ring = C.Pink, ringWidth = 4.dp, photo = myPhoto,
+                    modifier = Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value; rotationY = (1f - bounce.value) * 180f },
+                )
+                if (loadingPhoto) CircularProgressIndicator(Modifier.size(62.dp), color = C.Pink, strokeWidth = 4.dp)
+            }
             Spacer(Modifier.width(10.dp))
             OutlinedTextField(
                 value = name,
@@ -289,13 +321,26 @@ private fun ProfileCard(state: UiState, onAvatar: (Int) -> Unit, onName: (String
             )
         }
         Spacer(Modifier.height(8.dp))
-        Text("Elige tu avatar", color = C.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Elige tu avatar o sube una foto", color = C.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            SmallAction(Icons.Filled.AddAPhoto, if (myPhoto == null) "FOTO" else "CAMBIAR", C.Pink) {
+                audio?.play(Sfx.PEBBLE, 0.7f)
+                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            if (myPhoto != null) {
+                Spacer(Modifier.width(6.dp))
+                SmallAction(Icons.Filled.DeleteOutline, "QUITAR", C.Purple) {
+                    prefs.edit().remove("photo").apply()
+                    onAvatar(myAvatar)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         for (r in 0 until 2) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (c in 0 until 6) {
                     val i = r * 6 + c
-                    val selected = i == myAvatar
+                    val selected = i == myAvatar && myPhoto == null
                     val isTaken = i in taken
                     val sel by animateFloatAsState(if (selected) 1f else 0f, spring(Spring.DampingRatioMediumBouncy), label = "sel$i")
                     Box(
@@ -310,7 +355,7 @@ private fun ProfileCard(state: UiState, onAvatar: (Int) -> Unit, onName: (String
                             }
                             .clickable(enabled = !isTaken && !selected) {
                                 audio?.play(Sfx.PEBBLE, 0.7f)
-                                prefs.edit().putInt("avatar", i).apply()
+                                prefs.edit().putInt("avatar", i).remove("photo").apply()
                                 onAvatar(i)
                             },
                         contentAlignment = Alignment.Center,
@@ -321,6 +366,20 @@ private fun ProfileCard(state: UiState, onAvatar: (Int) -> Unit, onName: (String
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SmallAction(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier.shadow(4.dp, shape).clip(shape).background(color).border(2.dp, C.Ink, shape)
+            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp)
     }
 }
 
@@ -382,7 +441,7 @@ private fun PlayerSlot(p: Player?, slot: Int, isMe: Boolean, modifier: Modifier)
             }
         } else {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(p.avatar, 50.dp)
+                Avatar(p, 50.dp)
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(p.name, color = C.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -441,14 +500,15 @@ fun GameScreen(
     val markedIdx = remember(state.board, state.marked) {
         state.board.mapIndexedNotNull { i, c -> if (c in state.marked) i else null }.toSet()
     }
-    val winCells = remember(markedIdx) { Patterns.cells(markedIdx).toSet() }
-    val locked = state.myPlace > 0
-    val hasWin = winCells.isNotEmpty() && !locked
+    // Figura que todavia puedes cantar (una linea y una tabla llena por jugador).
+    val claim = remember(markedIdx, state.myLine, state.myFull) { Patterns.claimable(markedIdx, state.myLine, state.myFull) }
+    val winCells = remember(claim) { claim?.second?.toSet() ?: emptySet() }
+    val locked = state.phase != Phase.PLAYING
+    val hasWin = claim != null && !locked
 
-    // Aviso hablado y sonoro cuando completas una figura por primera vez.
-    var announced by remember(state.dealKey) { mutableStateOf(false) }
-    LaunchedEffect(hasWin) {
-        if (hasWin && !announced) { announced = true; audio?.play(Sfx.COIN) }
+    // Aviso sonoro cuando completas una figura que aun no cantas.
+    LaunchedEffect(claim?.first, state.dealKey) {
+        if (hasWin) audio?.play(Sfx.COIN)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -473,28 +533,62 @@ fun GameScreen(
             Spacer(Modifier.height(6.dp))
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Board(state, winCells, locked, onTap, Modifier.fillMaxSize())
-                if (locked) PlacedRibbon(state.myPlace, Modifier.align(Alignment.Center))
             }
-            Spacer(Modifier.height(6.dp))
-            if (locked) {
-                WaitingPill("Ya tienes tu lugar. Espera a los demas...")
-            } else {
-                LoteriaButton(
-                    ready = hasWin,
-                    enabled = state.phase == Phase.PLAYING && state.celebration == null,
-                    modifier = Modifier.fillMaxWidth(0.86f),
-                ) {
-                    if (!onLoteria()) audio?.play(Sfx.WRONG, 0.6f)
+            Spacer(Modifier.height(4.dp))
+            GoalStrip(state)
+            Spacer(Modifier.height(4.dp))
+            LoteriaButton(
+                ready = hasWin,
+                enabled = state.phase == Phase.PLAYING && state.celebration == null,
+                modifier = Modifier.fillMaxWidth(0.86f),
+            ) {
+                if (!onLoteria()) {
+                    audio?.play(Sfx.WRONG, 0.6f)
+                    audio?.say("falsa", "¡Uy! Todavía no, compadre.")
                 }
             }
             Spacer(Modifier.height(4.dp))
         }
         AnimatedBanner(
-            state.message ?: if (hasWin && state.celebration == null) "¡Tienes figura! Grita LOTERÍA" else null,
+            state.message ?: if (hasWin && state.celebration == null) {
+                if (claim?.first == "Tabla llena") "¡Tabla llena! Grita LOTERÍA" else "¡Tienes ${claim?.first}! Grita LOTERÍA"
+            } else null,
             Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 52.dp),
         )
         CelebrationLayer(state.celebration)
         if (state.phase == Phase.FINISHED) PodiumOverlay(state, onBackToLobby)
+    }
+}
+
+/** Lo que te falta cantar: LINEA y TABLA LLENA (se palomean al cantarlas). */
+@Composable
+private fun GoalStrip(state: UiState) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        GoalChip(Icons.Filled.Star, "LÍNEA", state.myLine)
+        GoalChip(Icons.Filled.GridOn, "TABLA LLENA", state.myFull)
+    }
+}
+
+@Composable
+private fun GoalChip(icon: ImageVector, label: String, order: Int) {
+    val done = order > 0
+    val pop by animateFloatAsState(if (done) 1f else 0f, spring(Spring.DampingRatioMediumBouncy), label = "goal$label")
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier
+            .graphicsLayer { val s = 1f + 0.08f * pop; scaleX = s; scaleY = s }
+            .clip(shape)
+            .background(if (done) C.place(order).copy(alpha = 0.95f) else Color.Black.copy(alpha = 0.3f))
+            .border(2.dp, if (done) C.Ink else Color.White.copy(alpha = 0.7f), shape)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (done) C.Ink else Color.White, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(
+            if (done) "$label  ${placeLabel(order)}" else label,
+            color = if (done) C.Ink else Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp,
+        )
     }
 }
 
@@ -522,13 +616,25 @@ private fun ScoreChip(p: Player, isMe: Boolean, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.TopCenter) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box {
-                Avatar(p.avatar, 30.dp, ring = if (isMe) C.Yellow else Color.White, ringWidth = if (isMe) 3.dp else 2.dp)
-                if (p.place > 0) PlaceBadge(p.place, 15.dp, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 3.dp))
+                Avatar(p, 30.dp, ring = if (isMe) C.Yellow else Color.White, ringWidth = if (isMe) 3.dp else 2.dp)
+                when {
+                    p.place > 0 -> PlaceBadge(p.place, 15.dp, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 3.dp))
+                    p.full > 0 -> MiniMark(Icons.Filled.GridOn, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 3.dp))
+                    p.line > 0 -> MiniMark(Icons.Filled.Star, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 3.dp))
+                }
             }
             ScoreNumber(p.score, fontSize = 11.sp, color = if (isMe) C.Yellow else Color.White)
         }
         if (popKey > 0) PointsPop(popAmount, popKey, Modifier.offset(y = 2.dp), fontSize = 13.sp, rise = 22f)
     }
+}
+
+@Composable
+private fun MiniMark(icon: ImageVector, modifier: Modifier) {
+    Box(
+        modifier.size(15.dp).clip(CircleShape).background(C.Gold).border(1.5.dp, C.Ink, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = C.Ink, modifier = Modifier.size(10.dp)) }
 }
 
 // ------------------------------------------------------------------ el griton
@@ -544,7 +650,7 @@ private fun CallerPanel(state: UiState, modifier: Modifier) {
     LaunchedEffect(state.dealKey) {
         if (card == 0) {
             talking = true
-            audio?.speak("¡Barajando y repartiendo! Prepárense, que ya se va y se corre.")
+            audio?.say("intro", "¡Barajando y repartiendo! Prepárense, que ya se va y se corre.")
             delay(3400)
             talking = false
         }
@@ -556,7 +662,7 @@ private fun CallerPanel(state: UiState, modifier: Modifier) {
         talking = true
         delay(250)
         val text = if (state.verse.isNotBlank()) "${state.verse}. ¡$name!" else "¡$name!"
-        audio?.speak(text)
+        audio?.say(card.toString().padStart(2, '0'), text)
         delay(600L + text.length * 62L)
         talking = false
     }
@@ -786,26 +892,6 @@ private fun BoardCell(
     }
 }
 
-@Composable
-private fun PlacedRibbon(place: Int, modifier: Modifier) {
-    val a = remember { Animatable(0f) }
-    LaunchedEffect(place) { a.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow)) }
-    val shape = RoundedCornerShape(20.dp)
-    Row(
-        modifier
-            .graphicsLayer { scaleX = a.value; scaleY = a.value; rotationZ = -6f }
-            .shadow(14.dp, shape).clip(shape)
-            .background(Brush.horizontalGradient(listOf(C.place(place), Color.White, C.place(place))))
-            .border(4.dp, C.Ink, shape)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.EmojiEvents, null, tint = C.Ink, modifier = Modifier.size(34.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("${placeLabel(place)} LUGAR", color = C.Ink, fontWeight = FontWeight.Black, fontSize = 26.sp)
-    }
-}
-
 // ================================================================== CELEBRACION (alguien canto Loteria)
 
 @Composable
@@ -829,8 +915,7 @@ private fun CelebrationCard(c: Celebration) {
     val bonusAnim by animateIntAsState(bonusShown, tween(900), label = "bonus")
     LaunchedEffect(c.key) {
         audio?.play(Sfx.LOTERIA)
-        val who = if (c.isMe) "¡Lotería! ¡Ganaste el ${placeSpoken(c.place)} lugar!" else "¡Lotería! ${c.name} se lleva el ${placeSpoken(c.place)} lugar"
-        audio?.speak(who)
+        if (c.isFull) audio?.say("llena", "¡Lotería! ¡Tabla llena!") else audio?.say("linea", "¡Lotería! ¡Tenemos línea!")
         launch { pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow)) }
         delay(700)
         bonusShown = c.bonus
@@ -845,7 +930,8 @@ private fun CelebrationCard(c: Celebration) {
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         contentAlignment = Alignment.Center,
     ) {
-        SunRays(Modifier.fillMaxSize(), C.place(c.place))
+        val col = if (c.isFull) C.Gold else C.Teal
+        SunRays(Modifier.fillMaxSize(), col)
         Confetti()
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             BubbleText(
@@ -861,25 +947,34 @@ private fun CelebrationCard(c: Celebration) {
                 maxLines = 1,
             )
             Spacer(Modifier.height(14.dp))
+            val photo = LocalPhotos.current[c.id]
             Box(contentAlignment = Alignment.BottomEnd) {
-                Avatar(c.avatar, 120.dp, ring = C.place(c.place), ringWidth = 6.dp,
+                Avatar(c.avatar, 120.dp, ring = col, ringWidth = 6.dp, photo = photo,
                     modifier = Modifier.graphicsLayer { rotationY = (1f - pop.value) * 360f; cameraDistance = 12f * density })
-                PlaceBadge(c.place, 44.dp)
+                Box(
+                    Modifier.size(44.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(col).border(3.dp, C.Ink, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (c.isFull) Icons.Filled.GridOn else Icons.Filled.Star, null, tint = C.Ink, modifier = Modifier.size(26.dp)) }
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                if (c.isMe) "¡GANASTE!" else c.name,
+                if (c.isMe) "¡ERES TÚ!" else c.name,
                 color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp,
             )
             val shape = RoundedCornerShape(50)
+            val what = if (c.isFull) "TABLA LLENA" else "LÍNEA · ${c.pattern}"
             Text(
-                "${placeLabel(c.place)} LUGAR  ·  ${c.pattern}",
-                modifier = Modifier.padding(top = 6.dp).clip(shape).background(C.place(c.place)).border(3.dp, C.Ink, shape)
+                "$what  ·  ${placeLabel(c.order)} en cantarla",
+                modifier = Modifier.padding(top = 6.dp).clip(shape).background(col).border(3.dp, C.Ink, shape)
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                color = C.Ink, fontWeight = FontWeight.Black, fontSize = 17.sp,
+                color = C.Ink, fontWeight = FontWeight.Black, fontSize = 15.sp, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(12.dp))
             BubbleText("+$bonusAnim pts", 34.sp, fill = listOf(Color(0xFFFFF59D), Color(0xFFFFB300)), maxLines = 1)
+            if (c.isMe && !c.isFull) {
+                Spacer(Modifier.height(8.dp))
+                Text("¡Sigue jugando! Ve por la tabla llena", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
         }
     }
 }
@@ -898,7 +993,8 @@ private fun PodiumOverlay(state: UiState, onBack: () -> Unit) {
         shown = true
         audio?.play(Sfx.PODIUM)
         val first = podium.firstOrNull()
-        audio?.speak(if (first != null) "¡Felicidades ${first.name}! Primer lugar con ${first.score} puntos." else "Se acabaron las cartas.")
+        if (first != null) audio?.say("podio", "¡Felicidades ${first.name}! Primer lugar con ${first.score} puntos.")
+        else audio?.say("fin_cartas", "Se acabaron las cartas.")
     }
     val pop by animateFloatAsState(if (shown) 1f else 0.2f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "pop")
 
@@ -917,9 +1013,10 @@ private fun PodiumOverlay(state: UiState, onBack: () -> Unit) {
                 if (podium.isEmpty()) "SIN GANADORES" else "¡PODIO!", 46.sp,
                 Modifier.graphicsLayer { scaleX = pop; scaleY = pop; rotationX = (1f - pop) * 80f },
             )
-            if (state.finishReason == "deck") {
-                Text("Se acabaron las 54 cartas", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
+            Text(
+                if (state.finishReason == "all") "Todos llenaron su tabla · ganan los puntos" else "Se acabaron las 54 cartas · ganan los puntos",
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+            )
             Spacer(Modifier.height(12.dp))
 
             // 2do - 1ro - 3ro
@@ -944,7 +1041,7 @@ private fun PodiumOverlay(state: UiState, onBack: () -> Unit) {
                     rest.forEachIndexed { i, p ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${podium.size + i + 1}.", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.width(28.dp))
-                            Avatar(p.avatar, 32.dp)
+                            Avatar(p, 32.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(p.name, color = if (p.id == state.myId) C.Yellow else Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
                             ScoreNumber(p.score, fontSize = 16.sp, suffix = " pts")
@@ -993,7 +1090,7 @@ private fun PodiumColumn(place: Int, p: Player?, isMe: Boolean, modifier: Modifi
                 },
             ) {
                 if (place == 1) Icon(Icons.Filled.EmojiEvents, null, tint = C.Gold, modifier = Modifier.size(34.dp))
-                Avatar(p.avatar, if (place == 1) 66.dp else 54.dp, ring = if (isMe) C.Yellow else col, ringWidth = 4.dp)
+                Avatar(p, if (place == 1) 66.dp else 54.dp, ring = if (isMe) C.Yellow else col, ringWidth = 4.dp)
                 Text(p.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val counted by animateIntAsState(if (grow.value > 0.3f) p.score else 0, tween(1200), label = "pts$place")
                 Text("$counted pts", color = C.Yellow, fontWeight = FontWeight.Black, fontSize = 13.sp)

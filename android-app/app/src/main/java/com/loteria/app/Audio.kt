@@ -11,7 +11,8 @@ import java.util.Locale
 enum class Sfx { DEAL, PEBBLE, COIN, CARD, WRONG, LOTERIA, PODIUM }
 
 /**
- * Musica de fondo (MediaPlayer), efectos (SoundPool) y la voz del gritón (TextToSpeech en español).
+ * Musica de fondo (MediaPlayer), efectos (SoundPool) y la voz del gritón:
+ * audios grabados con Fish Audio (res/raw/voz_*.wav) o, si faltan, TextToSpeech en español.
  * Vive en la Activity; las pantallas la usan via LocalAudio.
  */
 class GameAudio(context: Context) {
@@ -69,7 +70,34 @@ class GameAudio(context: Context) {
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "gritón")
     }
 
-    fun stopVoice() { if (ttsReady) tts.stop() }
+    // ---------- voz grabada (Fish Audio): res/raw/voz_<clave>.wav ----------
+    private var clip: MediaPlayer? = null
+
+    /** Id del recurso voz_<clave>, o 0 si todavia no se generaron las voces. */
+    private fun clipRes(key: String): Int = app.resources.getIdentifier("voz_$key", "raw", app.packageName)
+
+    fun hasClip(key: String) = clipRes(key) != 0
+
+    /**
+     * Reproduce la voz grabada de [key] ("01".."54", "intro", "linea", "llena"...).
+     * Si no existe ese audio, usa el TextToSpeech del telefono con [fallback].
+     */
+    fun say(key: String, fallback: String) {
+        if (!voiceOn || !foreground) return
+        val res = clipRes(key)
+        if (res == 0) { speak(fallback); return }
+        stopVoice()
+        clip = MediaPlayer.create(app, res)?.apply {
+            setOnCompletionListener { it.release(); if (clip === it) clip = null }
+            start()
+        }
+    }
+
+    fun stopVoice() {
+        if (ttsReady) tts.stop()
+        clip?.let { runCatching { it.stop() }; it.release() }
+        clip = null
+    }
 
     fun setMusic(on: Boolean) { musicWanted = on; syncMusic() }
 
@@ -89,6 +117,7 @@ class GameAudio(context: Context) {
     }
 
     fun release() {
+        stopVoice()
         music?.release()
         pool.release()
         tts.stop()
