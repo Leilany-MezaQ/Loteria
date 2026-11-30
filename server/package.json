@@ -1,0 +1,8 @@
+{
+  "name": "loteria-server",
+  "version": "2.0.0",
+  "description": "Servidor WebSocket + pantalla TV para Loteria (3 a 6 jugadores)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" }
+}
