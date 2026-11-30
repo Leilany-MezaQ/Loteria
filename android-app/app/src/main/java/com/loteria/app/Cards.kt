@@ -118,16 +118,11 @@ object Cards {
         R.drawable.card_54
     )
 
-    /** 12 avatares (recortes circulares de cartas): Gallo, Rosa, Sol, Luna, Sirena, Catrin,
-     *  Venado, Rana, Diablo, Calavera, Musico, Corona. Mismo orden que server/public/avatars. */
+    /** 12 avatares (personajes de cabeza grande, ver tools/avatares.py). Mismo orden que server/public/avatars. */
     val avatars = listOf(
         R.drawable.avatar_00, R.drawable.avatar_01, R.drawable.avatar_02, R.drawable.avatar_03,
         R.drawable.avatar_04, R.drawable.avatar_05, R.drawable.avatar_06, R.drawable.avatar_07,
         R.drawable.avatar_08, R.drawable.avatar_09, R.drawable.avatar_10, R.drawable.avatar_11,
-    )
-    val avatarNames = listOf(
-        "Gallo", "Rosa", "Sol", "Luna", "Sirena", "Catrin",
-        "Venado", "Rana", "Diablo", "Calavera", "Musico", "Corona",
     )
 
     fun name(id: Int): String = names.getOrElse(id - 1) { "" }
@@ -135,22 +130,23 @@ object Cards {
     fun res(id: Int): Int = drawables[(id - 1).coerceIn(0, TOTAL - 1)]
 }
 
-/** Figuras ganadoras sobre la tabla 4x4 (indices 0..15). Igual que en el servidor. */
+/** Figuras sobre la tabla 4x4 (indices 0..15). Igual que en el servidor.
+ *  Cada jugador canta UNA linea (cualquier figura chica) y UNA tabla llena. */
 object Patterns {
-    private val all: List<Pair<String, List<Int>>> = buildList {
+    private val small: List<Pair<String, List<Int>>> = buildList {
         for (r in 0..3) add("Fila ${r + 1}" to (0..3).map { r * 4 + it })
         for (c in 0..3) add("Columna ${c + 1}" to (0..3).map { it * 4 + c })
         add("Diagonal" to listOf(0, 5, 10, 15))
         add("Diagonal" to listOf(3, 6, 9, 12))
         add("Cuatro esquinas" to listOf(0, 3, 12, 15))
         add("Centro" to listOf(5, 6, 9, 10))
-        add("Tabla llena" to (0..15).toList())
     }
+    private val full = (0..15).toList()
 
-    /** Indices de la primera figura completa (para iluminarla en la tabla). */
-    fun cells(markedIdx: Set<Int>): List<Int> =
-        all.firstOrNull { (_, cells) -> cells.all { it in markedIdx } }?.second ?: emptyList()
-
-    fun find(markedIdx: Set<Int>): String? =
-        all.firstOrNull { (_, cells) -> cells.all { it in markedIdx } }?.first
+    /** Figura que todavia puedes cantar: nombre + celdas a iluminar; null si no hay. */
+    fun claimable(markedIdx: Set<Int>, line: Int, fullDone: Int): Pair<String, List<Int>>? {
+        if (fullDone == 0 && full.all { it in markedIdx }) return "Tabla llena" to full
+        if (line == 0) return small.firstOrNull { (_, cells) -> cells.all { it in markedIdx } }
+        return null
+    }
 }

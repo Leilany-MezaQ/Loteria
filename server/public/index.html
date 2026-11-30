@@ -80,6 +80,8 @@
   .bar { flex:1; height:3vh; background:rgba(255,255,255,.2); border-radius:99px; overflow:hidden; border:3px solid #fff; }
   .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--yellow),var(--orange)); transition:width .5s cubic-bezier(.2,1.4,.4,1); }
   .pts { width:7vw; text-align:right; }
+  .goal { font-size:2vh; padding:.2vh .8vw; border-radius:99px; border:2px solid var(--ink); color:var(--ink); font-weight:900; white-space:nowrap; }
+  .goal.l { background:#64ffda; } .goal.f { background:var(--gold); }
   .medal { position:absolute; left:4.6vh; top:3.6vh; width:3.4vh; height:3.4vh; border-radius:50%; border:2px solid var(--ink); color:var(--ink); font-size:2vh; display:grid; place-items:center; font-weight:900; }
   .plus { position:absolute; right:7vw; top:-1vh; font-weight:900; color:#fff59d; -webkit-text-stroke:4px var(--ink); paint-order:stroke fill; animation:rise 1.1s ease-out forwards; }
   @keyframes rise { to { transform:translateY(-5vh); opacity:0 } }
@@ -176,7 +178,7 @@
   <button id="music" title="Musica"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></button>
 </div>
 <div id="unlock">Toca aqui para activar sonido y voz</div>
-<audio id="bgm" src="/musica.wav" loop></audio>
+<audio id="bgm" src="/musica.mp3" loop></audio>
 
 <script>
 const PERSON = '<svg class="i" viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
@@ -189,7 +191,10 @@ const FL = ['#e91e63','#ffd54f','#00bfa5','#ff9800','#7c4dff','#2979ff'];
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
 const img = n => `/cards/${pad(n)}.png`;
+const photos = {};   // id -> data URL de la foto de perfil
 const av = (i, extra='') => `<img class="avatar" src="/avatars/${pad(i)}.png" alt="" ${extra}>`;
+const avP = (p, extra='') => p.photo && photos[p.id] ? `<img class="avatar" src="${photos[p.id]}" alt="" ${extra}>` : av(p.avatar, extra);
+const ORD = n => ({1:'1er',2:'2do',3:'3er'})[n] || `${n}o`;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // decoracion
@@ -216,11 +221,23 @@ function say(text) {
   u.onend = () => bot.classList.remove('talk');
   speechSynthesis.speak(u);
 }
+// Voz grabada (Fish Audio) en /voice/<clave>.wav; si no existe se usa la voz del navegador.
+let voiceKeys = new Set(), clip = null;
+fetch('/voice/manifest.json').then(r => r.ok ? r.json() : []).then(k => { voiceKeys = new Set(k); }).catch(() => {});
+function sayClip(key, text) {
+  if (!soundOn || !voiceOn || !voiceKeys.has(key)) return say(text);
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (clip) clip.pause();
+  clip = new Audio(`/voice/${key}.wav`);
+  bot.classList.add('talk'); clearTimeout(talkTimer);
+  clip.onended = clip.onerror = () => bot.classList.remove('talk');
+  clip.play().catch(() => say(text));
+}
 const bgm = $('bgm'); bgm.volume = .45;
 function setMusic(on) { musicOn = on; on ? bgm.play().catch(()=>{}) : bgm.pause(); $('music').classList.toggle('on', on); }
-$('unlock').onclick = () => { soundOn = true; $('unlock').classList.add('hidden'); setMusic(true); say('¡Bienvenidos a la lotería!'); };
+$('unlock').onclick = () => { soundOn = true; $('unlock').classList.add('hidden'); setMusic(true); sayClip('bienvenida', '¡Bienvenidos a la lotería!'); };
 $('music').onclick = () => { soundOn = true; $('unlock').classList.add('hidden'); setMusic(!musicOn); };
-$('voiceBtn').onclick = () => { soundOn = true; $('unlock').classList.add('hidden'); voiceOn = !voiceOn; $('voiceBtn').classList.toggle('on', voiceOn); if (!voiceOn) speechSynthesis.cancel(); };
+$('voiceBtn').onclick = () => { soundOn = true; $('unlock').classList.add('hidden'); voiceOn = !voiceOn; $('voiceBtn').classList.toggle('on', voiceOn); if (!voiceOn) { speechSynthesis.cancel(); if (clip) clip.pause(); } };
 
 // ---------- estado ----------
 let players = [], called = [], min = 3, max = 6, ws, phase = 'lobby';
@@ -228,16 +245,16 @@ let players = [], called = [], min = 3, max = 6, ws, phase = 'lobby';
 function renderLobby() {
   $('slots').innerHTML = Array.from({length:max}, (_, i) => {
     const p = players[i];
-    return p ? `<div class="slot on">${av(p.avatar)}${esc(p.name)}${p.host?`<span class="host">${STAR} Anfitrion</span>`:''}</div>`
+    return p ? `<div class="slot on">${avP(p)}${esc(p.name)}${p.host?`<span class="host">${STAR} Anfitrion</span>`:''}</div>`
              : `<div class="slot">${PERSON}Esperando...</div>`;
   }).join('');
   $('count').textContent = `${players.length} / ${max} jugadores · minimo ${min}`;
 }
 function renderPlayers(plusFor, delta) {
-  const sorted = players.slice().sort((a, b) => (a.place || 99) - (b.place || 99) || b.score - a.score);
+  const sorted = players.slice().sort((a, b) => b.score - a.score);
   const top = Math.max(100, ...players.map(p => p.score));
-  $('plist').innerHTML = sorted.map(p => `<div class="prow">${av(p.avatar)}${p.place ? `<span class="medal" style="background:${PLACE_COL[p.place]}">${p.place}</span>` : ''}
-      <span class="nm">${esc(p.name)}</span><div class="bar"><i style="width:${p.score/top*100}%"></i></div><span class="pts">${p.score}</span>
+  $('plist').innerHTML = sorted.map(p => `<div class="prow">${avP(p)}
+      <span class="nm">${esc(p.name)}</span>${p.line ? `<span class="goal l">LÍNEA ${ORD(p.line)}</span>` : ''}${p.full ? `<span class="goal f">LLENA ${ORD(p.full)}</span>` : ''}<div class="bar"><i style="width:${p.score/top*100}%"></i></div><span class="pts">${p.score}</span>
       ${p.id === plusFor && delta ? `<span class="plus">+${delta}</span>` : ''}</div>`).join('');
 }
 function showCard(m, animate) {
@@ -259,12 +276,14 @@ function showLobby() { $('game').classList.add('hidden'); $('lobby').classList.r
 
 let celTimer;
 function celebrate(m) {
+  const full = m.kind === 'full', col = full ? 'var(--gold)' : '#64ffda';
+  const what = full ? 'TABLA LLENA' : `LÍNEA · ${esc(m.pattern)}`;
   const o = $('over'); o.classList.remove('hidden');
-  o.innerHTML = `<div class="rays" style="--c:${PLACE_COL[m.place]}"></div>${confetti()}
-    <div class="cel"><h2 class="title">¡LOTERÍA!</h2>${av(m.avatar, `style="border-color:${PLACE_COL[m.place]}"`)}
-    <div class="who">${esc(m.name)}</div><div class="tag" style="background:${PLACE_COL[m.place]}">${PLACE_LBL[m.place]} LUGAR · ${esc(m.pattern)}</div>
-    <div class="bonus">+${m.bonus} pts</div></div>`;
-  play('loteria'); say(`¡Lotería! ${m.name} se lleva el ${PLACE_SAY[m.place]} lugar`);
+  o.innerHTML = `<div class="rays" style="--c:${col}"></div>${confetti()}
+    <div class="cel"><h2 class="title">¡LOTERÍA!</h2>${avP(m, `style="border-color:${col}"`)}
+    <div class="who">${esc(m.name)}</div><div class="tag" style="background:${col}">${what} · ${ORD(m.order)} en cantarla</div>
+    <div class="bonus">+${m.bonus} pts</div>${full ? '' : '<div style="font-size:3vh;margin-top:1vh">¡El juego sigue!</div>'}</div>`;
+  play('loteria'); sayClip(full ? 'llena' : 'linea', full ? '¡Lotería! ¡Tabla llena!' : '¡Lotería! ¡Tenemos línea!');
   clearTimeout(celTimer); celTimer = setTimeout(hideOver, 4300);
 }
 function podium(ranking, reason) {
@@ -272,16 +291,17 @@ function podium(ranking, reason) {
   const pod = ranking.filter(p => p.place >= 1 && p.place <= 3);
   const rest = ranking.filter(p => !p.place || p.place > 3);
   const col = place => { const p = pod.find(x => x.place === place); const h = {1:30,2:22,3:15}[place];
-    return `<div class="pcol p${place}">${p ? `${place===1?`<div style="font-size:7vh;color:var(--gold)">${TROPHY}</div>`:''}${av(p.avatar, `style="border-color:${PLACE_COL[place]}"`)}<div class="nm">${esc(p.name)}</div><div class="sc">${p.score} pts</div>` : ''}
+    return `<div class="pcol p${place}">${p ? `${place===1?`<div style="font-size:7vh;color:var(--gold)">${TROPHY}</div>`:''}${avP(p, `style="border-color:${PLACE_COL[place]}"`)}<div class="nm">${esc(p.name)}</div><div class="sc">${p.score} pts</div>` : ''}
       <div class="block" style="height:${h}vh;background:linear-gradient(#fff,${PLACE_COL[place]});animation-delay:${{3:.2,2:.7,1:1.2}[place]}s">${place}</div></div>`; };
   const o = $('over'); o.classList.remove('hidden');
   o.innerHTML = (pod.length ? confetti() : '') + `<div style="position:relative;text-align:center">
     <h2 class="title" style="font-size:10vh;margin-bottom:2vh">${pod.length ? '¡PODIO!' : 'SIN GANADORES'}</h2>
-    ${reason === 'deck' ? '<div style="font-size:3vh;margin-bottom:1vh">Se acabaron las 54 cartas</div>' : ''}
+    ${reason ? `<div style="font-size:3vh;margin-bottom:1vh">${reason === 'all' ? 'Todos llenaron su tabla' : 'Se acabaron las 54 cartas'} · ganan los puntos</div>` : ''}
     <div class="podium">${col(2)}${col(1)}${col(3)}</div>
     <div class="rest">${rest.map((p, i) => `<span>${pod.length + i + 1}. ${esc(p.name)} · ${p.score} pts</span>`).join('')}</div></div>`;
   play('podium');
-  say(pod.length ? `¡Felicidades ${pod[0].name}! Primer lugar con ${pod[0].score} puntos.` : 'Se acabaron las cartas.');
+  if (pod.length) sayClip('podio', `¡Felicidades ${pod[0].name}! Primer lugar con ${pod[0].score} puntos.`);
+  else sayClip('fin_cartas', 'Se acabaron las cartas.');
 }
 
 function onMsg(m) {
@@ -295,20 +315,23 @@ function onMsg(m) {
     $('cardImg').removeAttribute('src'); $('hist').innerHTML = '';
     $('lbl').textContent = 'PREPARANDO'; $('cname').textContent = '';
     $('verse').textContent = '¡Barajando y repartiendo! Prepárense, que ya se va y se corre...';
-    play('deal'); say('¡Barajando y repartiendo! Prepárense, que ya se va y se corre.');
+    play('deal'); sayClip('intro', '¡Barajando y repartiendo! Prepárense, que ya se va y se corre.');
   } else if (m.t === 'sync') {
     players = m.players; called = m.called; showGame(); renderPlayers();
     if (called.length) { const c = called[called.length-1]; showCard({ card:c }, false); }
     if (m.ranking) podium(m.ranking, '');
   } else if (m.t === 'card') {
     called.push(m.card); showCard(m, true); play('card');
-    say(m.verse ? `${m.verse}. ¡${m.name}!` : `¡${m.name}!`);
+    sayClip(pad(m.card), m.verse ? `${m.verse}. ¡${m.name}!` : `¡${m.name}!`);
   } else if (m.t === 'scores') {
     players = m.players; renderPlayers(m.who, m.delta);
   } else if (m.t === 'claim') {
     players = m.players; renderPlayers(m.id, m.bonus); celebrate(m);
   } else if (m.t === 'final') {
     phase = 'finished'; podium(m.ranking, m.reason);
+  } else if (m.t === 'photo') {
+    if (m.photo) photos[m.id] = m.photo; else delete photos[m.id];
+    if (phase === 'lobby') renderLobby(); else renderPlayers();
   } else if (m.t === 'toast') {
     toast(m.msg);
   }

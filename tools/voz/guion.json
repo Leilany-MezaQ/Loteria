@@ -1,0 +1,246 @@
+[
+ {
+  "id": "01",
+  "texto": "Rosita, Rosaura, ven que te quiero ahora. ¡La Rosa!"
+ },
+ {
+  "id": "02",
+  "texto": "La herramienta del borracho. ¡La Botella!"
+ },
+ {
+  "id": "03",
+  "texto": "Pórtate bien cuatito, si no te lleva el coloradito. ¡El Diablo!"
+ },
+ {
+  "id": "04",
+  "texto": "Rema que rema Lupita, en su chalupita. ¡La Chalupa!"
+ },
+ {
+  "id": "05",
+  "texto": "Creciendo se fue hasta el cielo, y como no fue violín, tuvo que ser violonchelo. ¡El Violonchelo!"
+ },
+ {
+  "id": "06",
+  "texto": "Verde, blanco y colorado, la bandera del soldado. ¡La Bandera!"
+ },
+ {
+  "id": "07",
+  "texto": "El que espera, desespera. ¡La Pera!"
+ },
+ {
+  "id": "08",
+  "texto": "Tanto bebió el albañil, que quedó como barril. ¡El Barril!"
+ },
+ {
+  "id": "09",
+  "texto": "Súbeme paso a pasito, no quieras pegar brinquitos. ¡La Escalera!"
+ },
+ {
+  "id": "10",
+  "texto": "Tanto va el cántaro al agua, que se quiebra. ¡El Cántaro!"
+ },
+ {
+  "id": "11",
+  "texto": "La guía de los marineros. ¡La Estrella!"
+ },
+ {
+  "id": "12",
+  "texto": "Con los cantos de sirena, no te vayas a marear. ¡La Sirena!"
+ },
+ {
+  "id": "13",
+  "texto": "¡Ah, Chihuahua! Cuánto apache con pantalón y huarache. ¡El Apache!"
+ },
+ {
+  "id": "14",
+  "texto": "La barriga que Juan tenía, era empacho de sandía. ¡La Sandía!"
+ },
+ {
+  "id": "15",
+  "texto": "Puliendo el paso por toda la calle real. ¡La Dama!"
+ },
+ {
+  "id": "16",
+  "texto": "El que nace pa maceta, no sale del corredor. ¡La Maceta!"
+ },
+ {
+  "id": "17",
+  "texto": "El que le cantó a San Pedro, no le volverá a cantar. ¡El Gallo!"
+ },
+ {
+  "id": "18",
+  "texto": "Don Ferruco en la alameda, su bastón quería tirar. ¡El Catrín!"
+ },
+ {
+  "id": "19",
+  "texto": "Para el sol y para el agua. ¡El Paraguas!"
+ },
+ {
+  "id": "20",
+  "texto": "El que a buen árbol se arrima, buena sombra le cobija. ¡El Árbol!"
+ },
+ {
+  "id": "21",
+  "texto": "Me lo das o me lo quitas. ¡El Melón!"
+ },
+ {
+  "id": "22",
+  "texto": "¿Por qué le corres, cobarde, trayendo tan buen puñal?. ¡El Valiente!"
+ },
+ {
+  "id": "23",
+  "texto": "Ponle su gorrito al nene, no se nos vaya a resfriar. ¡El Gorrito!"
+ },
+ {
+  "id": "24",
+  "texto": "La muerte, tilica y flaca. ¡La Muerte!"
+ },
+ {
+  "id": "25",
+  "texto": "Tocando su bandolón, está el mariachi Simón. ¡El Bandolón!"
+ },
+ {
+  "id": "26",
+  "texto": "Pico de garza morena. ¡La Garza!"
+ },
+ {
+  "id": "27",
+  "texto": "Tú me traes a puros brincos, como pájaro en la rama. ¡El Pájaro!"
+ },
+ {
+  "id": "28",
+  "texto": "La mano de un criminal. ¡La Mano!"
+ },
+ {
+  "id": "29",
+  "texto": "Una bota igual que la otra. ¡La Bota!"
+ },
+ {
+  "id": "30",
+  "texto": "El farol de los enamorados. ¡La Luna!"
+ },
+ {
+  "id": "31",
+  "texto": "Cotorro, cotorro, saca la pata y empiézame a platicar. ¡El Cotorro!"
+ },
+ {
+  "id": "32",
+  "texto": "¡Ah, qué borracho tan necio, ya no lo puedo aguantar!. ¡El Borracho!"
+ },
+ {
+  "id": "33",
+  "texto": "El que se comió el azúcar. ¡El Negrito!"
+ },
+ {
+  "id": "34",
+  "texto": "No me extrañes, corazón, que regreso en el camión. ¡El Corazón!"
+ },
+ {
+  "id": "35",
+  "texto": "No te arrugues, cuero viejo, que te quiero pa tambor. ¡El Tambor!"
+ },
+ {
+  "id": "36",
+  "texto": "Camarón que se duerme, se lo lleva la corriente. ¡El Camarón!"
+ },
+ {
+  "id": "37",
+  "texto": "Las jaras del indio Adán, donde pegan, dan. ¡Las Jaras!"
+ },
+ {
+  "id": "38",
+  "texto": "El músico trompas de hule, ya no me quiere tocar. ¡El Músico!"
+ },
+ {
+  "id": "39",
+  "texto": "Atarántamela a palos, no me la dejes llegar. ¡La Araña!"
+ },
+ {
+  "id": "40",
+  "texto": "Uno, dos y tres, el soldado pal cuartel. ¡El Soldado!"
+ },
+ {
+  "id": "41",
+  "texto": "El cazo de los chicharrones. ¡El Cazo!"
+ },
+ {
+  "id": "42",
+  "texto": "Este mundo es una bola, y nosotros un bolón. ¡El Mundo!"
+ },
+ {
+  "id": "43",
+  "texto": "Al nopal lo van a ver nomás cuando tiene tunas. ¡El Nopal!"
+ },
+ {
+  "id": "44",
+  "texto": "El que con la cola pica, le dan una paliza. ¡El Alacrán!"
+ },
+ {
+  "id": "45",
+  "texto": "Al pasar por el panteón, me encontré una calavera. ¡La Calavera!"
+ },
+ {
+  "id": "46",
+  "texto": "Tú con la campana y yo con tu hermana. ¡La Campana!"
+ },
+ {
+  "id": "47",
+  "texto": "Saltando va buscando, pero no ve nada el venado. ¡El Venado!"
+ },
+ {
+  "id": "48",
+  "texto": "La cobija de los pobres. ¡El Sol!"
+ },
+ {
+  "id": "49",
+  "texto": "El sombrero de los reyes. ¡La Corona!"
+ },
+ {
+  "id": "50",
+  "texto": "Fresco y oloroso, en todo tiempo hermoso. ¡El Pino!"
+ },
+ {
+  "id": "51",
+  "texto": "El que por la boca muere, aunque mudo fuere. ¡El Pescado!"
+ },
+ {
+  "id": "52",
+  "texto": "Palmero, sube a la palma y bájame un coco real. ¡La Palma!"
+ },
+ {
+  "id": "53",
+  "texto": "Arpa vieja de mi suegra, ya no sirves pa tocar. ¡El Arpa!"
+ },
+ {
+  "id": "54",
+  "texto": "Al ver a la verde rana, qué susto se llevó Juana. ¡La Rana!"
+ },
+ {
+  "id": "intro",
+  "texto": "¡Barajando y repartiendo! Prepárense, que ya se va y se corre."
+ },
+ {
+  "id": "bienvenida",
+  "texto": "¡Bienvenidos a la lotería!"
+ },
+ {
+  "id": "linea",
+  "texto": "¡Lotería! ¡Tenemos línea!"
+ },
+ {
+  "id": "llena",
+  "texto": "¡Lotería! ¡Tabla llena!"
+ },
+ {
+  "id": "falsa",
+  "texto": "¡Uy! Todavía no, compadre."
+ },
+ {
+  "id": "podio",
+  "texto": "¡Felicidades a los ganadores!"
+ },
+ {
+  "id": "fin_cartas",
+  "texto": "¡Se acabaron las cartas! Vamos a ver quién ganó."
+ }
+]

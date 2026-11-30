@@ -1,5 +1,9 @@
 package com.loteria.app
 
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -24,7 +28,10 @@ data class Player(
     val avatar: Int,
     val host: Boolean,
     val score: Int = 0,
-    val place: Int = 0,
+    val place: Int = 0,      // solo al final (podio por puntos)
+    val photo: Boolean = false,
+    val line: Int = 0,       // orden en que canto linea (0 = todavia no)
+    val full: Int = 0,       // orden en que lleno la tabla (0 = todavia no)
 )
 
 enum class Phase { CONNECT, LOBBY, PLAYING, FINISHED }
@@ -35,11 +42,14 @@ data class Celebration(
     val id: Int,
     val name: String,
     val avatar: Int,
-    val place: Int,
+    val kind: String,        // "line" | "full"
+    val order: Int,          // 1 = el primero en cantar ese tipo
     val pattern: String,
     val bonus: Int,
     val isMe: Boolean,
-)
+) {
+    val isFull: Boolean get() = kind == "full"
+}
 
 data class UiState(
     val phase: Phase = Phase.CONNECT,
@@ -51,7 +61,7 @@ data class UiState(
     val board: List<Int> = emptyList(),
     val dealKey: Long = 0L,          // cambia en cada partida -> dispara la animacion de reparto
     val firstMs: Int = 5000,
-    val places: Int = 3,
+    val photos: Map<Int, ImageBitmap> = emptyMap(),
     val called: List<Int> = emptyList(),
     val marked: Set<Int> = emptySet(),
     val currentCard: Int = 0,
@@ -68,6 +78,8 @@ data class UiState(
     val isHost: Boolean get() = me?.host == true
     val myPlace: Int get() = me?.place ?: 0
     val myScore: Int get() = me?.score ?: 0
+    val myLine: Int get() = me?.line ?: 0
+    val myFull: Int get() = me?.full ?: 0
 }
 
 class GameViewModel : ViewModel() {
@@ -85,7 +97,7 @@ class GameViewModel : ViewModel() {
     private var celebrationJob: Job? = null
     private var profileJob: Job? = null
 
-    fun connect(ip: String, name: String, avatar: Int) {
+    fun connect(ip: String, name: String, avatar: Int, photo: String?) {
         if (_state.value.connecting) return
         val url = buildUrl(ip)
         val playerName = name.trim().ifEmpty { "Jugador" }
@@ -102,7 +114,7 @@ class GameViewModel : ViewModel() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 webSocket.send(
                     JSONObject().put("t", "join").put("role", "player")
-                        .put("name", playerName).put("avatar", avatar).toString(),
+                        .put("name", playerName).put("avatar", avatar).put("photo", photo ?: "").toString(),
                 )
             }
 
@@ -173,7 +185,6 @@ class GameViewModel : ViewModel() {
                     players = parsePlayers(o.getJSONArray("players")),
                     dealKey = System.currentTimeMillis(),
                     firstMs = o.optInt("firstMs", 5000),
-                    places = o.optInt("places", 3),
                     called = emptyList(), marked = emptySet(), currentCard = 0, verse = "",
                     celebration = null, ranking = emptyList(),
                 )
@@ -198,7 +209,8 @@ class GameViewModel : ViewModel() {
                     id = id,
                     name = o.optString("name"),
                     avatar = o.optInt("avatar"),
-                    place = o.optInt("place"),
+                    kind = o.optString("kind", "line"),
+                    order = o.optInt("order", 1),
                     pattern = o.optString("pattern"),
                     bonus = o.optInt("bonus"),
                     isMe = id == _state.value.myId,
@@ -219,6 +231,12 @@ class GameViewModel : ViewModel() {
                 }
             }
 
+            "photo" -> {
+                val id = o.optInt("id")
+                val bmp = decodePhoto(o.optString("photo"))
+                _state.update { if (bmp == null) it.copy(photos = it.photos - id) else it.copy(photos = it.photos + (id to bmp)) }
+            }
+
             "toast" -> showMessage(o.optString("msg"))
             "error" -> fail(o.optString("msg", "Error del servidor"))
         }
@@ -233,7 +251,18 @@ class GameViewModel : ViewModel() {
             host = p.optBoolean("host"),
             score = p.optInt("score"),
             place = p.optInt("place"),
+            photo = p.optBoolean("photo"),
+            line = p.optInt("line"),
+            full = p.optInt("full"),
         )
+    }
+
+    private fun decodePhoto(dataUrl: String): ImageBitmap? {
+        if (dataUrl.isBlank()) return null
+        return try {
+            val bytes = Base64.decode(dataUrl.substringAfter("base64,"), Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        } catch (e: Exception) { null }
     }
 
     private fun parseInts(a: JSONArray) = List(a.length()) { a.getInt(it) }
@@ -244,10 +273,21 @@ class GameViewModel : ViewModel() {
 
     fun startGame() = send(JSONObject().put("t", "start"))
 
-    /** Cambia el avatar en el lobby (se manda de inmediato). */
+    /** Cambia el avatar en el lobby (se manda de inmediato). Elegir un avatar quita la foto. */
     fun setAvatar(avatar: Int) {
-        _state.update { s -> s.copy(players = s.players.map { if (it.id == s.myId) it.copy(avatar = avatar) else it }) }
-        send(JSONObject().put("t", "profile").put("avatar", avatar))
+        _state.update { s ->
+            s.copy(players = s.players.map { if (it.id == s.myId) it.copy(avatar = avatar, photo = false) else it }, photos = s.photos - s.myId)
+        }
+        send(JSONObject().put("t", "profile").put("avatar", avatar).put("photo", ""))
+    }
+
+    /** Foto de perfil como data URL JPEG (ya recortada y comprimida). */
+    fun setPhoto(dataUrl: String) {
+        val bmp = decodePhoto(dataUrl) ?: return
+        _state.update { s ->
+            s.copy(players = s.players.map { if (it.id == s.myId) it.copy(photo = true) else it }, photos = s.photos + (s.myId to bmp))
+        }
+        send(JSONObject().put("t", "profile").put("photo", dataUrl))
     }
 
     /** Cambia el nombre en el lobby (con pequeño retraso para no mandar cada letra). */
@@ -263,7 +303,7 @@ class GameViewModel : ViewModel() {
 
     fun tapCard(card: Int): TapResult {
         val s = _state.value
-        if (s.phase != Phase.PLAYING || card !in s.board || s.myPlace > 0) return TapResult.LOCKED
+        if (s.phase != Phase.PLAYING || card !in s.board) return TapResult.LOCKED
         if (card in s.marked) return TapResult.ALREADY
         if (card !in s.called) {
             showMessage("Esa carta todavia no ha salido")
@@ -274,13 +314,13 @@ class GameViewModel : ViewModel() {
         return TapResult.MARKED
     }
 
-    /** true si se envio (hay figura completa); false si no hay figura todavia. */
+    /** true si se envio (hay figura que todavia no cantas); false si no. */
     fun shoutLoteria(): Boolean {
         val s = _state.value
-        if (s.phase != Phase.PLAYING || s.myPlace > 0) return false
+        if (s.phase != Phase.PLAYING) return false
         val idx = s.board.mapIndexedNotNull { i, c -> if (c in s.marked) i else null }.toSet()
-        if (Patterns.find(idx) == null) {
-            showMessage("Todavia no tienes una figura completa")
+        if (Patterns.claimable(idx, s.myLine, s.myFull) == null) {
+            showMessage(if (s.myLine > 0 && s.myFull == 0) "Ya cantaste linea. Ahora ve por la tabla llena" else "Todavia no tienes una figura completa")
             return false
         }
         send(JSONObject().put("t", "loteria"))

@@ -7,3 +7,8 @@ android-app/.idea/
 android-app/.kotlin/
 *.iml
 *.apk
+# Secretos y audio crudo de Fish
+*.env
+.env
+tools/voz/guion_completo.wav
+tools/voz/muestras/

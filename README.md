@@ -4,7 +4,7 @@
  [Teléfono 1..6]  --WebSocket-->  [Servidor Node :8080]  --WebSocket-->  [TV (navegador)]
    app Android                     reparte tablas, canta                   gritón con voz, carta 3D,
    (Kotlin + Compose)              cartas, valida Lotería,                 marcador, celebración y podio
-                                   lleva puntos y lugares
+                                   lleva puntos y podio
 ```
 
 ## Reglas implementadas
@@ -13,13 +13,36 @@
 - El servidor canta una carta cada 5 s. **El Gritón** (personaje animado arriba de la pantalla) dice el verso y el nombre en voz alta (voz del teléfono y de la TV).
 - Tocas la carta de tu tabla cuando ya salió: cae una **piedrita** animada y ganas **+10 puntos**.
   Si la carta no ha salido, la carta tiembla y no se marca.
-- Figuras válidas: **fila, columna, diagonal, cuatro esquinas, centro (2x2) o tabla llena**.
-  Cuando completas una, la figura brilla en dorado y el botón **¡LOTERÍA!** late.
-- Al gritar Lotería el servidor valida. Si es válida, todos ven la celebración y se asigna lugar:
-  - **1er lugar: +300**, **2do lugar: +200**, **3er lugar: +100**.
-  - El juego sigue hasta tener 1º, 2º y 3º (o hasta que se acaben las 54 cartas). Quien ya tiene lugar queda en espera.
+- Cada jugador puede cantar **¡LOTERÍA!** dos veces por partida:
+  - **Una LÍNEA** (fila, columna, diagonal, cuatro esquinas o centro 2x2): bono **+150 / +100 / +60...** según quién la cante primero.
+  - **Una TABLA LLENA** (las 16 cartas): bono **+400 / +300 / +200...** según el orden.
+  - Cantar **no te saca del juego**: después de tu línea sigues marcando para ir por la tabla llena.
+  - Si gritas sin figura (o repites línea) el servidor lo rechaza y el gritón te dice "todavía no, compadre".
+- La partida termina cuando se acaban las 54 cartas o cuando todos llenaron su tabla.
+  **El podio (1º, 2º, 3º) se decide por puntos.** Empate: gana quien llenó la tabla antes.
 - Al final: **podio animado** y tabla de puntos. El anfitrión regresa a todos a la sala.
-- En el **lobby** cada jugador cambia su **nombre** y **avatar** (12 avatares hechos con tus cartas; no se repiten).
+- En el **lobby** cada jugador cambia su **nombre**, elige uno de **12 avatares** de cabeza grande (no se repiten)
+  o **sube una foto** de su galería (se recorta cuadrada y se ve en todos los teléfonos y en la TV).
+- Música de fondo: son mariachi original (trompetas, violines, vihuela y guitarrón), generada con `tools/musica_mariachi.py`.
+
+## Voz del gritón (Fish Audio)
+
+Las 54 cartas y las frases del juego (`tools/voz/guion.json`) se generan con tu voz de Fish Audio en **una sola llamada**
+y se cortan solas en un audio por frase. Si todavía no las generas, la app y la TV usan la voz del sistema.
+
+```cmd
+cd tools\voz
+pip install numpy
+python generar_voces.py
+```
+
+Antes, copia tu `si.env` a `tools\voz` o a la raíz del repo (el script busca `*.env` en ambos lugares).
+
+
+- La voz sale de `FISH_VOICE_ID` en tu `.env` (o `--voz <ID>`). La key nunca va en el código ni en git (`*.env` está en `.gitignore`).
+- Al terminar imprime la duración de cada frase y marca las sospechosas. `--solo 17,linea` regenera solo esas.
+- `--recortar` vuelve a cortar `guion_completo.wav` sin gastar créditos.
+- Los audios quedan en `server/public/voice/` (TV) y `android-app/app/src/main/res/raw/voz_*.wav` (app). Recompila la app después.
 
 ---
 
@@ -106,10 +129,12 @@ cloudflared tunnel --url http://localhost:8080
 server/server.js            lógica del juego (tablas, figuras, puntos, lugares) + WebSocket + hosting de la TV
 server/cards.js             nombres y versos de las 54 cartas
 server/public/index.html    pantalla TV (gritón con voz, marcador, celebración, podio)
-server/public/cards|avatars|sfx   imágenes de cartas, avatares y efectos de sonido
+server/public/cards|avatars|sfx|voice   cartas, avatares, efectos y voces del gritón
+tools/                      generadores: voz (Fish Audio), música y avatares
 android-app/app/src/main/java/com/loteria/app/
    MainActivity.kt          activity, audio según pantalla
-   Audio.kt                 música, efectos (SoundPool) y voz del gritón (TextToSpeech)
+   Audio.kt                 música, efectos (SoundPool) y voz del gritón (audios Fish o TextToSpeech)
+   Photo.kt                 foto de galería -> avatar JPEG 160x160
    GameViewModel.kt         cliente WebSocket (OkHttp) + estado del juego
    Screens.kt               conexión, sala (nombre/avatar), juego (reparto, tabla), celebración, podio
    Components.kt            gritón dibujado, botón 3D de Lotería, piedrita, puntos, confeti, cartas 3D
@@ -118,20 +143,21 @@ android-app/app/src/main/java/com/loteria/app/
 
 ## Protocolo (JSON por WebSocket)
 
-Cliente -> servidor: `join{role,name,avatar}`, `profile{name?,avatar?}`, `start`, `mark{card}`, `loteria`, `reset`
+Cliente -> servidor: `join{role,name,avatar,photo?}`, `profile{name?,avatar?,photo?}`, `start`, `mark{card}`, `loteria`, `reset`
 
 Servidor -> cliente:
 
 | Mensaje   | Contenido                                                        |
 |-----------|------------------------------------------------------------------|
 | `welcome` | `{id}`                                                           |
-| `lobby`   | `{state, players[{id,name,avatar,host,score,place}], min, max}`  |
-| `start`   | `{board[16], players, firstMs, places}`                          |
+| `lobby`   | `{state, players[{id,name,avatar,photo,host,score,line,full,place}], min, max}` |
+| `photo`   | `{id, photo}` (data URL JPEG; vacío = quitó la foto)              |
+| `start`   | `{board[16], players, firstMs}`                                  |
 | `card`    | `{card, name, verse, n, ms}`                                     |
 | `scores`  | `{players, who, delta}` (cada carta marcada)                     |
-| `claim`   | `{id, name, avatar, place, pattern, bonus, score, players}`      |
-| `final`   | `{reason: podium/deck, ranking}`                                 |
+| `claim`   | `{id, name, avatar, photo, kind: line/full, order, pattern, bonus, score, players}` |
+| `final`   | `{reason: deck/all, ranking}` (place = lugar por puntos)          |
 | `toast` / `error` | `{msg}`                                                  |
 
 El servidor es la autoridad: solo cuenta marcas de cartas que ya salieron y que están en la tabla del jugador,
-ignora marcas repetidas y valida la figura antes de dar un lugar.
+ignora marcas repetidas y valida la figura (y que no la hayas cantado ya) antes de dar el bono.
